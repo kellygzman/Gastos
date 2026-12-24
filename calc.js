@@ -2,7 +2,7 @@
 const PERSONAS = ['Kelly', 'Frank'];
 const CATEGORIAS = {
   supermercado: 'Supermercado', farmacia: 'Farmacia', gasolina: 'Gasolina', restaurantes: 'Restaurantes',
-  ocio: 'Ocio', prestamo: 'Préstamo', otros: 'Otros',
+  ocio: 'Ocio', prestamo: 'Préstamo', internet: 'Internet', propina: 'Propina', otros: 'Otros',
 };
 const TIPOS = { compartido: 'Compartido', personal: 'Personal' };
 const FORMAS = { efectivo: 'Efectivo', tarjeta: 'Tarjeta' };
