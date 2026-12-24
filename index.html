@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com">
+<meta name="robots" content="noindex">
+<title>Gastos</title>
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14121a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body data-vista="agregar">
+
+<main id="entrada" hidden>
+  <form id="form-clave">
+    <img src="icono-192.png" alt="" width="88" height="88">
+    <h1>Gastos de Kelly y Frank</h1>
+    <p>Escribe la clave que aparece en el Google Sheet, en el menú Gastos → Ver clave de la app. Solo se pide una vez en cada equipo.</p>
+    <label for="clave">Clave</label>
+    <input id="clave" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <p class="error" id="error-clave" role="alert"></p>
+    <button class="principal">Entrar</button>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <p id="aviso" role="status" hidden></p>
+
+  <section id="agregar" aria-labelledby="titulo-form">
+    <form id="form-gasto" novalidate>
+      <h1 id="titulo-form">Nuevo gasto</h1>
+      <label class="monto"><span>Monto</span>
+        <input id="monto" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+      <p id="total" aria-live="polite"></p>
+      <fieldset><legend>¿Quién pagó?</legend><div class="opciones dos" id="op-pago"></div></fieldset>
+      <fieldset><legend>Categoría</legend><div class="opciones" id="op-categoria"></div></fieldset>
+      <fieldset><legend>¿De quién es el gasto?</legend><div class="opciones dos" id="op-tipo"></div></fieldset>
+      <fieldset><legend>Forma de pago</legend><div class="opciones dos" id="op-forma"></div></fieldset>
+      <div class="par">
+        <label>Fecha<input id="fecha" type="date" required></label>
+        <label>Nota (opcional)<input id="nota" maxlength="200" autocomplete="off"></label>
+      </div>
+      <p class="error" id="error-gasto" role="alert"></p>
+      <button class="principal" id="guardar">Guardar gasto</button>
+      <div class="par" id="acciones-editar" hidden>
+        <button type="button" id="cancelar">Cancelar</button>
+        <button type="button" id="borrar" class="peligro">Borrar gasto</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="mes">
+    <header>
+      <button type="button" id="mes-antes" aria-label="Mes anterior">‹</button>
+      <h2 id="nombre-mes"></h2>
+      <button type="button" id="mes-despues" aria-label="Mes siguiente">›</button>
+    </header>
+    <div id="gastos"></div>
+    <div id="cierre">
+      <form id="form-ingresos" novalidate>
+        <h3>¿Cuánto ganaron este mes?</h3>
+        <div class="par">
+          <label class="kelly">Kelly<input id="ingreso-Kelly" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+          <label class="frank">Frank<input id="ingreso-Frank" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+        </div>
+        <p class="error" id="error-ingresos" role="alert"></p>
+        <button class="principal">Guardar ingresos</button>
+      </form>
+      <div id="reparto"></div>
+    </div>
+  </section>
+
+  <nav aria-label="Secciones">
+    <button type="button" data-ir="agregar">Agregar</button>
+    <button type="button" data-ir="gastos">Gastos</button>
+    <button type="button" data-ir="cierre">Cierre</button>
+  </nav>
+</div>
+
+<script src="config.js"></script>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
