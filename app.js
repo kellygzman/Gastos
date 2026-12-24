@@ -13,6 +13,19 @@
   let intento = null;           // último envío fallido: si se reintenta igual, usa el mismo id y no se duplica
   let ingresosSinGuardar = false;
   let ocupado = false;
+  let turno = Promise.resolve(); // las operaciones con el Sheet van de una en una
+  const enSerie = (tarea) => (turno = turno.then(tarea, tarea));
+
+  // Gastos guardados sin internet, a la espera de llegar al Sheet.
+  const leerPendientes = () => { try { return JSON.parse(localStorage.pendientes) || []; } catch { return []; } };
+  const guardarPendientes = (lista) => { localStorage.pendientes = JSON.stringify(lista); };
+  const esPendiente = (id) => leerPendientes().some((g) => g.id === id);
+  const quitarPendiente = (id) => guardarPendientes(leerPendientes().filter((g) => g.id !== id));
+  function ponerPendiente(g) {
+    const lista = leerPendientes(), i = lista.findIndex((x) => x.id === g.id);
+    if (i < 0) lista.push(g); else lista[i] = { ...g, editado: true };
+    guardarPendientes(lista);
+  }
 
   // ---------- Conexión ----------
 
@@ -21,10 +34,10 @@
     let r;
     try {
       // Sin encabezados propios: Apps Script no responde a las consultas previas del navegador.
-      const resp = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ clave: localStorage.clave, ...cuerpo }) });
+      const resp = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ clave: localStorage.clave, ...cuerpo }), signal: AbortSignal.timeout(30000) });
       r = await resp.json();
     } catch {
-      throw new Error(navigator.onLine ? 'No se pudo conectar con el Google Sheet. Intenta de nuevo.' : 'No hay internet. Lo que escribiste sigue aquí; guárdalo cuando vuelva la conexión.');
+      throw Object.assign(new Error(navigator.onLine ? 'No se pudo conectar con el Google Sheet. Intenta de nuevo.' : 'No hay internet. Este cambio necesita conexión.'), { sinConexion: true });
     }
     if (!r.ok) {
       if (r.codigo === 'clave') { delete localStorage.clave; delete localStorage.datos; pedirClave(); }
@@ -40,20 +53,39 @@
     ocupado = true;
     const texto = boton.textContent;
     boton.disabled = true; boton.textContent = 'Guardando…'; errorEn.textContent = '';
-    try { await tarea(); } catch (e) { errorEn.textContent = e.message; } finally { ocupado = false; boton.disabled = false; if (boton.textContent === 'Guardando…') boton.textContent = texto; }
+    try { await enSerie(tarea); } catch (e) { errorEn.textContent = e.message; } finally { ocupado = false; boton.disabled = false; if (boton.textContent === 'Guardando…') boton.textContent = texto; }
   }
 
-  async function actualizar() {
-    if (!localStorage.clave || ocupado) return;
-    try { await pedir({ accion: 'leer' }); avisar(''); } catch (e) {
-      if (localStorage.clave) avisar(e.message.startsWith('No hay internet') ? 'Sin internet. Ves los datos de la última vez.' : e.message);
-    }
-    pintar();
+  // Lee el Sheet y envía lo pendiente. Lo que ya había llegado no se vuelve a enviar, salvo que se haya editado.
+  function actualizar() {
+    return enSerie(async () => {
+      if (!localStorage.clave) return;
+      let mensaje = '';
+      try {
+        await pedir({ accion: 'leer' });
+        const enSheet = new Set(Object.values(datos.meses).flatMap((m) => m.gastos.map((g) => g.id)));
+        for (const g of leerPendientes()) {
+          if (!enSheet.has(g.id) || g.editado) {
+            try { await pedir({ accion: 'guardar', gasto: g }); } catch (e) {
+              if (e.sinConexion || !localStorage.clave) throw e;
+              mensaje = `No se pudo enviar un gasto pendiente: ${e.message}`;
+              continue;
+            }
+          }
+          quitarPendiente(g.id);
+        }
+      } catch (e) {
+        mensaje = e.sinConexion && !navigator.onLine ? 'Sin internet. Ves los datos de la última vez.' : e.message;
+      }
+      if (localStorage.clave) { avisar(mensaje); pintar(); }
+    });
   }
 
   function avisar(texto) {
+    const n = leerPendientes().length;
+    const espera = n ? `${n === 1 ? '1 gasto pendiente' : `${n} gastos pendientes`} de enviar. Se enviará${n === 1 ? '' : 'n'} al abrir la app con internet.` : '';
     const filas = datos.avisos.length ? `Hay filas en el Google Sheet que no se están sumando:\n${datos.avisos.join('\n')}` : '';
-    $('aviso').textContent = [texto, filas].filter(Boolean).join('\n');
+    $('aviso').textContent = [texto, espera, filas].filter(Boolean).join('\n');
     $('aviso').hidden = !$('aviso').textContent;
   }
 
@@ -67,7 +99,7 @@
     const boton = e.target.querySelector('button');
     boton.disabled = true; $('error-clave').textContent = '';
     localStorage.clave = $('clave').value.trim().toLowerCase();
-    try { await pedir({ accion: 'leer' }); $('clave').value = ''; avisar(''); abrir(); } catch (err) { delete localStorage.clave; $('error-clave').textContent = err.message; }
+    try { await pedir({ accion: 'leer' }); $('clave').value = ''; avisar(''); abrir(); actualizar(); } catch (err) { delete localStorage.clave; $('error-clave').textContent = err.message; }
     boton.disabled = false;
   });
 
@@ -120,13 +152,20 @@
     if (!editando && intento?.contenido !== contenido) intento = { contenido, id: crypto.randomUUID() };
     g.id = editando ? editando.id : intento.id;
     mientras($('guardar'), $('error-gasto'), async () => {
-      await pedir({ accion: 'guardar', gasto: g });
+      let enviado = true;
+      try { await pedir({ accion: 'guardar', gasto: g }); quitarPendiente(g.id); } catch (e) {
+        // Sin conexión solo se guardan aquí los gastos que aún no están en el Sheet.
+        if (!e.sinConexion || (editando && !esPendiente(g.id))) throw e;
+        ponerPendiente(g);
+        enviado = false;
+      }
       if (!editando) { intento = null; localStorage.pago = g.pago; }
       const eraEdicion = editando;
       cambiarMes(g.fecha.slice(0, 7));
       llenar();
       ir(eraEdicion ? 'gastos' : document.body.dataset.vista);
-      avisar(eraEdicion ? 'Cambios guardados.' : `Guardado: ${CATEGORIAS[g.categoria]}, ${dinero(totalGasto(g))}.`);
+      avisar(eraEdicion ? 'Cambios guardados.' : `Guardado${enviado ? '' : ' en este equipo'}: ${CATEGORIAS[g.categoria]}, ${dinero(totalGasto(g))}.`);
+      if (enviado && leerPendientes().length) actualizar();
       scrollTo(0, 0);
     });
   });
@@ -135,7 +174,8 @@
   $('borrar').addEventListener('click', () => {
     if (!confirm('¿Borrar este gasto? No se puede deshacer.')) return;
     mientras($('borrar'), $('error-gasto'), async () => {
-      await pedir({ accion: 'borrar', id: editando.id });
+      if (esPendiente(editando.id)) quitarPendiente(editando.id);
+      else await pedir({ accion: 'borrar', id: editando.id });
       $('borrar').textContent = 'Borrar gasto';
       llenar(); ir('gastos'); avisar('Gasto borrado.');
     });
@@ -157,7 +197,9 @@
   $('mes-despues').addEventListener('click', () => moverMes(1));
 
   function pintar() {
-    const { gastos, ingresos } = datos.meses[mes] || { gastos: [], ingresos: { Kelly: null, Frank: null } };
+    const { gastos: enSheet, ingresos } = datos.meses[mes] || { gastos: [], ingresos: { Kelly: null, Frank: null } };
+    const pendientes = leerPendientes().filter((g) => g.fecha.startsWith(mes));
+    const gastos = [...enSheet.filter((g) => !pendientes.some((p) => p.id === g.id)), ...pendientes];
     const r = calcularMes(gastos, ingresos);
     $('nombre-mes').textContent = mayuscula(fechaLocal(mes).toLocaleDateString('es', { month: 'long', year: 'numeric' }));
     pintarGastos(gastos, r);
@@ -180,7 +222,7 @@
       const dia = fechaLocal(g.fecha).toLocaleDateString('es', { day: 'numeric', month: 'short' });
       const b = crear('button', { type: 'button' },
         crear('b', { textContent: g.nota || CATEGORIAS[g.categoria] }), crear('b', { className: 'num', textContent: dinero(totalGasto(g)) }),
-        crear('small', { textContent: [dia, g.nota && CATEGORIAS[g.categoria], TIPOS[g.tipo], FORMAS[g.forma]].filter(Boolean).join(' · ') }),
+        crear('small', { textContent: [esPendiente(g.id) && 'Pendiente de enviar', dia, g.nota && CATEGORIAS[g.categoria], TIPOS[g.tipo], FORMAS[g.forma]].filter(Boolean).join(' · ') }),
         crear('small', { className: 'num' }, crear('span', { className: g.pago.toLowerCase(), textContent: g.pago })));
       b.addEventListener('click', () => { llenar(g); ir('agregar'); scrollTo(0, 0); });
       return crear('li', {}, b);
@@ -258,6 +300,8 @@
     if (!editando && !$('monto').value) $('fecha').value = hoy();
     actualizar();
   });
+
+  addEventListener('online', actualizar);
 
   llenar();
   ir(matchMedia('(min-width: 860px)').matches ? 'gastos' : 'agregar');
