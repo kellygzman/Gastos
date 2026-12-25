@@ -4,7 +4,7 @@ const CATEGORIAS = {
   supermercado: 'Supermercado', farmacia: 'Farmacia', gasolina: 'Gasolina', restaurantes: 'Restaurantes',
   ocio: 'Ocio', prestamo: 'Préstamo', internet: 'Internet', propina: 'Propina', otros: 'Otros',
 };
-const TIPOS = { compartido: 'Compartido', personal: 'Personal' };
+const TIPOS = { compartido: 'Compartido', personal: 'Personal', ahorros: 'Gastos de los ahorros' };
 const FORMAS = { efectivo: 'Efectivo', tarjeta: 'Tarjeta' };
 const RECARGO_TARJETA = 0.002; // 0.20%
 const AHORRO_COMPARTIDO = 0.8; // el resto va a ahorro personal
@@ -52,7 +52,7 @@ function validarGasto(g) {
   if (!fechaValida(g.fecha)) return 'Elige una fecha válida.';
   if (!Object.hasOwn(CATEGORIAS, g.categoria)) return 'Elige una categoría.';
   if (!PERSONAS.includes(g.pago)) return 'Elige quién pagó.';
-  if (!Object.hasOwn(TIPOS, g.tipo)) return 'Elige si es compartido o personal.';
+  if (!Object.hasOwn(TIPOS, g.tipo)) return 'Elige si es compartido, personal o de los ahorros.';
   if (!Object.hasOwn(FORMAS, g.forma)) return 'Elige efectivo o tarjeta.';
   return null;
 }
@@ -64,11 +64,12 @@ function porPersona(f) {
 function calcularMes(gastos, ingresos) {
   const suma = (filtro) => redondear(gastos.filter(filtro).reduce((t, g) => t + totalGasto(g), 0));
   const r = {
-    total: suma(() => true),
+    total: suma((g) => g.tipo !== 'ahorros'),
+    gastosAhorros: suma((g) => g.tipo === 'ahorros'), // solo se restan del ahorro compartido
     compartido: suma((g) => g.tipo === 'compartido'),
     personal: porPersona((p) => suma((g) => g.tipo === 'personal' && g.pago === p)),
     pagoCompartido: porPersona((p) => suma((g) => g.tipo === 'compartido' && g.pago === p)),
-    porCategoria: Object.fromEntries(Object.keys(CATEGORIAS).map((c) => [c, suma((g) => g.categoria === c)])),
+    porCategoria: Object.fromEntries(Object.keys(CATEGORIAS).map((c) => [c, suma((g) => g.categoria === c && g.tipo !== 'ahorros')])),
   };
   r.cierre = calcularCierre(r, ingresos || {});
   return r;
@@ -87,11 +88,14 @@ function calcularCierre(r, ingresos) {
   const sobrante = porPersona((p) => redondear(base[p] - parte[p]));
   const ahorroCompartido = porPersona((p) => redondear(Math.max(0, sobrante[p]) * AHORRO_COMPARTIDO));
   const ahorroPersonal = porPersona((p) => redondear(Math.max(0, sobrante[p]) - ahorroCompartido[p]));
+  const ahorroCompartidoTotal = redondear(ahorroCompartido.Kelly + ahorroCompartido.Frank);
+  const ahorroCompartidoDisponible = redondear(ahorroCompartidoTotal - r.gastosAhorros);
+  const avisos = PERSONAS.filter((p) => sobrante[p] < 0).map((p) => `A ${p} no le alcanzó el ingreso este mes, así que su ahorro queda en 0.`);
+  if (ahorroCompartidoDisponible < 0) avisos.push('Los gastos de los ahorros superan el ahorro compartido de este mes.');
   const saldo = redondear(r.pagoCompartido.Kelly - parte.Kelly); // positivo: Frank le debe a Kelly
   return {
     estado: 'listo', base, porcentaje, parte, sobrante, ahorroCompartido, ahorroPersonal,
-    ahorroCompartidoTotal: redondear(ahorroCompartido.Kelly + ahorroCompartido.Frank),
+    ahorroCompartidoTotal, ahorroCompartidoDisponible, avisos,
     deuda: saldo === 0 ? null : { de: saldo > 0 ? 'Frank' : 'Kelly', a: saldo > 0 ? 'Kelly' : 'Frank', monto: Math.abs(saldo) },
-    avisos: PERSONAS.filter((p) => sobrante[p] < 0).map((p) => `A ${p} no le alcanzó el ingreso este mes, así que su ahorro queda en 0.`),
   };
 }

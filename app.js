@@ -155,6 +155,8 @@
       let enviado = true;
       try { await pedir({ accion: 'guardar', gasto: g }); quitarPendiente(g.id); } catch (e) {
         // Sin conexión solo se guardan aquí los gastos que aún no están en el Sheet.
+        // La app ya lo validó: si el Sheet lo rechaza, su código es de una versión anterior.
+        if (/^Elige /.test(e.message)) throw new Error('El Google Sheet tiene una versión anterior del código. En Apps Script, publica una nueva versión y vuelve a intentar.');
         if (!e.sinConexion || (editando && !esPendiente(g.id))) throw e;
         ponerPendiente(g);
         enviado = false;
@@ -229,7 +231,8 @@
     });
     $('gastos').replaceChildren(
       crear('div', {}, crear('p', { className: 'grande', textContent: dinero(r.total) }),
-        crear('p', { className: 'suave', textContent: `${dinero(r.compartido)} compartidos, ${dinero(r.personal.Kelly)} de Kelly y ${dinero(r.personal.Frank)} de Frank` })),
+        crear('p', { className: 'suave', textContent: `${dinero(r.compartido)} compartidos, ${dinero(r.personal.Kelly)} de Kelly y ${dinero(r.personal.Frank)} de Frank` }),
+        ...(r.gastosAhorros ? [crear('p', { className: 'suave', textContent: `Aparte, ${dinero(r.gastosAhorros)} de los ahorros compartidos` })] : [])),
       crear('div', {}, ...categorias),
       crear('ul', { className: 'lista' }, ...filas));
   }
@@ -255,6 +258,19 @@
     });
   });
 
+  // Una barra por persona, a la misma escala: ahorro compartido y personal.
+  function graficoAhorros(c) {
+    const total = (p) => c.ahorroCompartido[p] + c.ahorroPersonal[p];
+    const mayor = Math.max(...PERSONAS.map(total));
+    if (!mayor) return '';
+    const tramo = (clase, n) => { const i = crear('i', { className: clase }); i.style.width = `${(n / mayor) * 100}%`; return i; };
+    return crear('div', { className: 'ahorros' }, crear('h3', { textContent: 'Ahorro de cada uno' }), ...PERSONAS.map((p) => crear('div', { className: p.toLowerCase() },
+      crear('div', { className: 'nombres' }, crear('span', { textContent: p }), crear('span', { className: 'num', textContent: dinero(total(p)) })),
+      crear('div', { className: 'tramos' }, tramo('', c.ahorroCompartido[p]), tramo('claro', c.ahorroPersonal[p])),
+      crear('p', { className: 'leyenda' },
+        crear('span', {}, crear('i'), `Compartido ${dinero(c.ahorroCompartido[p])}`), crear('span', {}, crear('i', { className: 'claro' }), `Personal ${dinero(c.ahorroPersonal[p])}`)))));
+  }
+
   function reparto(r) {
     const c = r.cierre;
     if (c.estado === 'pendiente') return [crear('p', { className: 'suave', textContent: 'Cuando estén los dos ingresos, aquí verán cuánto le toca a cada uno.' })];
@@ -279,7 +295,11 @@
       crear('div', {},
         crear('div', { className: 'nombres' }, crear('span', { className: 'kelly', textContent: 'Kelly' }), crear('span', { className: 'frank', textContent: 'Frank' })),
         crear('div', { className: 'barra' }, parte('Kelly'), parte('Frank'))),
-      crear('div', {}, crear('p', { textContent: 'Para la cuenta de ahorro compartida' }), crear('p', { className: 'grande', textContent: dinero(c.ahorroCompartidoTotal) })),
+      crear('div', {},
+        crear('p', { textContent: r.gastosAhorros ? 'Queda en el ahorro compartido' : 'Para la cuenta de ahorro compartida' }),
+        crear('p', { className: 'grande', textContent: dinero(c.ahorroCompartidoDisponible) }),
+        ...(r.gastosAhorros ? [crear('p', { className: 'suave', textContent: `${dinero(c.ahorroCompartidoTotal)} ahorrados menos ${dinero(r.gastosAhorros)} de gastos de los ahorros` })] : [])),
+      graficoAhorros(c),
       crear('table', {},
         crear('thead', {}, crear('tr', {}, crear('th'), crear('th', { className: 'kelly', textContent: 'Kelly' }), crear('th', { className: 'frank', textContent: 'Frank' }))),
         crear('tbody', {}, ...filas.map(([t, v, f = dinero]) => crear('tr', {}, crear('th', { textContent: t }), ...PERSONAS.map((p) => crear('td', { textContent: f(v[p]) })))))),

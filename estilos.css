@@ -47,6 +47,7 @@ fieldset { border: 0; margin: 0; padding: 0; }
 legend { padding: 0; margin-bottom: 8px; color: var(--suave); font-size: 15px; }
 .opciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; }
+#op-tipo label:last-child { grid-column: 1 / -1; }
 .opciones label { position: relative; display: block; }
 .opciones input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
 .opciones span { display: grid; place-items: center; min-height: 46px; padding: 8px 14px; border-radius: 12px; background: var(--campo); color: var(--tinta); font-size: 16px; }
@@ -76,6 +77,15 @@ legend { padding: 0; margin-bottom: 8px; color: var(--suave); font-size: 15px; }
 .barra div { display: grid; align-content: center; padding: 0 12px; color: var(--sobre); font: 700 20px/1.2 var(--redonda); overflow: hidden; white-space: nowrap; }
 .barra div:first-child { background: var(--kelly); border-radius: 14px 0 0 14px; }
 .barra div:last-child { background: var(--frank); border-radius: 0 14px 14px 0; }
+.ahorros { display: grid; gap: 18px; }
+.tramos { display: flex; gap: 3px; height: 40px; }
+.ahorros i { background: currentColor; }
+.ahorros .claro { opacity: .45; }
+.tramos i { border-radius: 8px; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 6px; font-size: 15px; }
+.leyenda span { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.leyenda i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; }
+.kelly .leyenda i { background: var(--kelly); } .frank .leyenda i { background: var(--frank); }
 .nombres { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 10px 0 10px 8px; border-top: 1px solid var(--linea); text-align: right; font-variant-numeric: tabular-nums; font-weight: 400; }
